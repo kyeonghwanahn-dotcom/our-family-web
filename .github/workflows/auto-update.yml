@@ -1,0 +1,183 @@
+name: Thanks Community ZIP update
+
+on:
+  push:
+    paths:
+      - 'updates/*.zip'
+  workflow_dispatch:
+    inputs:
+      archive:
+        description: 'ZIP filename inside updates/ (e.g. thanks-community-youtube-update.zip)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thanks-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.extract.outputs.changed }}
+      archive: ${{ steps.extract.outputs.archive }}
+    steps:
+      - name: Checkout uploaded ZIP
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate ZIP and prepare source patch
+        id: extract
+        env:
+          MANUAL_ARCHIVE: ${{ inputs.archive }}
+          BEFORE_SHA: ${{ github.event.before }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re, stat, subprocess, zipfile
+          from pathlib import Path, PurePosixPath
+
+          root = Path.cwd().resolve()
+          manual = os.environ.get("MANUAL_ARCHIVE", "")
+          if manual:
+              candidates = ["updates/" + manual]
+          else:
+              before = os.environ.get("BEFORE_SHA", "")
+              if not re.fullmatch(r"[0-9a-f]{40}", before) or before == "0"*40:
+                  raise SystemExit("Use Run workflow and enter the ZIP filename.")
+              raw = subprocess.check_output(["git", "diff", "--name-only", "--diff-filter=AM", "-z", before, "HEAD"])
+              candidates = [p.decode() for p in raw.split(b"\0") if re.fullmatch(rb"updates/[^/]+\.zip", p)]
+          if len(candidates) != 1:
+              raise SystemExit("Upload one ZIP per commit, or use Run workflow to choose one ZIP.")
+          archive = candidates[0]
+          if not re.fullmatch(r"updates/[A-Za-z0-9][A-Za-z0-9._-]*\.zip", archive):
+              raise SystemExit("ZIP filename must contain only English letters, numbers, dots, dashes or underscores.")
+          source = root / archive
+          if source.is_symlink() or source.parent.is_symlink() or not source.is_file():
+              raise SystemExit("ZIP not found or invalid.")
+          if source.stat().st_size > 25 * 1024 * 1024:
+              raise SystemExit("ZIP must be no larger than 25 MB.")
+
+          allowed_roots = {"app", "lib", "public", "components", "styles", "src"}
+          allowed_top = {"next.config.ts", "next.config.js", "next.config.mjs",
+                         "package.json", "package-lock.json", "tsconfig.json",
+                         "tailwind.config.ts", "tailwind.config.js", "postcss.config.js",
+                         "postcss.config.mjs", "vercel.json"}
+          files = {}
+          total = 0
+          with zipfile.ZipFile(source) as z:
+              for info in z.infolist():
+                  name = info.filename.rstrip("/")
+                  path = PurePosixPath(name)
+                  parts = path.parts
+                  if not name or path.is_absolute() or "\\" in name or any(p in (".", "..") for p in name.split("/")):
+                      raise SystemExit("Unsafe ZIP path: " + name)
+                  if info.flag_bits & 1 or stat.S_ISLNK(info.external_attr >> 16):
+                      raise SystemExit("Encrypted files and symlinks are not allowed: " + name)
+                  if any(p.startswith(".") or p in ("node_modules", "__MACOSX") for p in parts):
+                      raise SystemExit("Hidden or dependency files are not allowed: " + name)
+                  if info.is_dir():
+                      continue
+                  if len(parts) == 1 and (name.startswith("README") or name.endswith(".sql")):
+                      print("Skipping documentation or database migration:", name)
+                      continue
+                  if not ((len(parts) == 1 and name in allowed_top) or (len(parts) > 1 and parts[0] in allowed_roots)):
+                      raise SystemExit("Unsupported path (ZIP must start at repository root): " + name)
+                  if name in files:
+                      raise SystemExit("Duplicate ZIP entry: " + name)
+                  total += info.file_size
+                  if total > 100 * 1024 * 1024 or len(files) >= 2000:
+                      raise SystemExit("ZIP exceeds extraction limits.")
+                  dest = root.joinpath(*parts)
+                  if any(p.is_symlink() for p in [dest, *dest.parents] if p != root):
+                      raise SystemExit("Cannot overwrite symlink: " + name)
+                  if not dest.resolve().is_relative_to(root):
+                      raise SystemExit("Unsafe destination: " + name)
+                  files[name] = z.read(info)
+          if not files:
+              raise SystemExit("No supported website files in ZIP.")
+          for name, content in files.items():
+              dest = root / name
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(content)
+          subprocess.run(["git", "add", "--", *files], check=True)
+          changed = subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode == 1
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("changed=" + str(changed).lower() + "\n")
+              out.write("archive=" + archive + "\n")
+          if changed:
+              with open(Path(os.environ["RUNNER_TEMP"]) / "website.patch", "wb") as out:
+                  subprocess.run(["git", "diff", "--cached", "--binary", "--full-index"], stdout=out, check=True)
+              subprocess.run(["git", "diff", "--cached", "--stat"], check=True)
+          else:
+              print("All files already match; no update needed.")
+          PY
+      - name: Save reviewed source patch before running build
+        if: steps.extract.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-patch
+          path: ${{ runner.temp }}/website.patch
+          retention-days: 3
+          if-no-files-found: error
+      - name: Setup Node.js
+        if: steps.extract.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and test Next.js production build
+        if: steps.extract.outputs.changed == 'true'
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-package-lock --no-audit --no-fund; fi
+          npm run build
+
+  propose:
+    needs: validate
+    if: needs.validate.outputs.changed == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact validated revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: website-patch
+          path: ${{ runner.temp }}/website-patch
+      - name: Create update branch and pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          ARCHIVE: ${{ needs.validate.outputs.archive }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --index --check "$RUNNER_TEMP/website-patch/website.patch"
+          git apply --index "$RUNNER_TEMP/website-patch/website.patch"
+          BRANCH="zip-update/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$BRANCH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply website update: $ARCHIVE"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          if gh pr create --base "$DEFAULT_BRANCH" --head "$BRANCH" \
+            --title "Website update: ${ARCHIVE#updates/}" \
+            --body "ZIP validated and Next.js build passed. Review Files changed, then merge manually. SQL files were not executed."; then
+            echo "Pull request created. Review and merge to deploy." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Branch created, but automatic PR creation was unavailable." >> "$GITHUB_STEP_SUMMARY"
+            echo "Open Pull requests > New pull request and compare $BRANCH against $DEFAULT_BRANCH." >> "$GITHUB_STEP_SUMMARY"
+          fi
