@@ -5,7 +5,9 @@ import {House,Images,Video,Mail,NotebookPen,CalendarDays,Plane,Cake,MessageCircl
 import {supabase} from '../lib/supabase';
 import {postYoutubeVideos,youtubeVideos} from '../lib/youtube';
 import {YoutubePlayer} from './youtube-preview';
+import {OrientedVideo} from './oriented-video';
 import {useBackgroundMusic,BackgroundMusic,AdminMusic} from './background-music';
+import {PushNotifications,disableDevicePush} from './push-notifications';
 import {normalizeBoards,boardIcon,type FamilyBoard} from '../lib/boards';
 import {BoardAdmin} from './board-admin';
 import './family-colors.css';
@@ -108,14 +110,14 @@ const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth
 const fmt=(s:string)=>new Date(s).toLocaleString('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).replace(/-/g,'.');
 const errText=(e:unknown)=>e&&typeof e==='object'&&'message' in e?String(e.message):String(e);
 function SignedMedia({path,type,thumbnail=false}:{path:string,type:string|null;thumbnail?:boolean}){
- return type==='video'?<SignedVideo path={path}/>:<OptimizedPhoto bucket="family-media" variants={VARIANT_BUCKET} path={path} alt="가족이 공유한 사진" thumbnail={thumbnail}/>;
+ return type==='video'?<SignedVideo path={path} thumbnail={thumbnail}/>:<OptimizedPhoto bucket="family-media" variants={VARIANT_BUCKET} path={path} alt="가족이 공유한 사진" thumbnail={thumbnail}/>;
 }
-function SignedVideo({path}:{path:string}){
+function SignedVideo({path,thumbnail=false}:{path:string;thumbnail?:boolean}){
  const [url,setUrl]=useState(''),[error,setError]=useState(false);
  useEffect(()=>{let live=true;setUrl('');setError(false);const get=async()=>{if(!supabase)return;const {data,error}=await supabase.storage.from('family-media').createSignedUrl(path,300);if(live){setUrl(data?.signedUrl||'');setError(!!error);}};void get();const timer=setInterval(get,240000);return()=>{live=false;clearInterval(timer);}},[path]);
  if(error)return <div className="media-empty">첨부파일을 불러올 권한이 없거나 파일이 삭제되었습니다.</div>;
  if(!url)return <div className="media-empty">첨부파일 불러오는 중…</div>;
- return <video controls playsInline preload="none" src={url} onPlay={()=>window.dispatchEvent(new Event("family-media-play"))}/>;
+ return <OrientedVideo key={path} src={url} mediaKey={path} thumbnail={thumbnail} onPlay={()=>window.dispatchEvent(new Event("family-media-play"))}/>;
 }
 function Brand(){return <div className="brand"><div className="brand-icon"><House size={25}/><Heart size={12} className="tiny-heart" fill="currentColor"/></div><div><strong>OUR FAMILY</strong><small>우리 가족의 소중한 기록</small></div></div>}
 function Guest({session,member,refresh,onOut}:{session:Session|null;member:Member|null;refresh:()=>Promise<void>;onOut:()=>Promise<void>}){
@@ -231,7 +233,7 @@ export default function Home(){
  async function sendChat(e:FormEvent){e.preventDefault();if(!supabase||!chatText.trim()||busy)return;setBusy(true);const {error}=await supabase.from('family_chat').insert({body:chatText.trim()});if(error)setMessage(error.message);else{setChatText('');await refreshChat()}setBusy(false)}
  async function setStatus(id:string,status:string){if(!supabase||!admin)return;const {error}=await supabase.rpc('family_set_status',{target:id,new_status:status});if(error)setMessage(error.message);else{await refreshAdmin();await refreshData()}}
  async function saveSettings(e:FormEvent){e.preventDefault();if(!supabase||!admin)return;const {error}=await supabase.from('family_settings').update({family_name:familyName.trim()||'OUR FAMILY'}).eq('id',1);if(error)setMessage(error.message);else{setMessage('가족 설정을 저장했습니다.');await refreshData()}}
- async function out(){if(supabase)await supabase.auth.signOut();active.current=null;clear();setSession(null);}
+ async function out(){await disableDevicePush();if(supabase)await supabase.auth.signOut();active.current=null;clear();setSession(null);}
  const current=posts.find(p=>p.id===selected&&activeBoardIds.has(p.board)),filtered=posts.filter(p=>activeBoardIds.has(p.board)&&(view==='home'||p.board===view)&&(!search||[p.title,p.body,who(p.author_id)].join(' ').toLowerCase().includes(search.toLowerCase())));
  const upcoming=posts.filter(p=>activeBoardIds.has(p.board)&&p.event_date&&p.event_date>=localDay()).sort((a,b)=>(a.event_date||'').localeCompare(b.event_date||'')).slice(0,4);
  useEffect(()=>{if(boardsLoaded&&!['home','admin','chat'].includes(view)&&!allBoards.some(b=>b.id===view&&b.active)){setView('home');setSelected(null);setCompose(false);}},[boardsLoaded,allBoards,view]);
@@ -243,7 +245,7 @@ export default function Home(){
  if(checking)return <main className="loading"><Brand/><p>가족 공간을 확인하는 중…</p></main>;
  if(!session||!approved)return <><Guest session={session} member={member} refresh={()=>refreshMember(true)} onOut={out}/>{message&&<div className="global-notice" role="status">{message}</div>}</>;
  return <div className="site"><header className="topbar"><button className="mobile-toggle icon-button" onClick={()=>setMobile(!mobile)} aria-label="메뉴 열기">{mobile?<X/>:<Menu/>}</button><button className="brand-button" onClick={()=>navigate('home')}><Brand/></button><span className="private"><LockKeyhole size={14}/> 회원 전용</span><BackgroundMusic config={music.config}/><div className="top-right"><span className="avatar"><UserRound size={17}/></span><b>{member.nickname}</b><button className="icon-button" onClick={()=>void out()} title="로그아웃"><LogOut size={18}/></button></div></header>
- <div className="site-body"><aside className={'sidebar'+(mobile?' mobile-open':'')}><button className={'nav-item '+(view==='home'?'active':'')} onClick={()=>navigate('home')}><House size={19}/> 홈</button><div className="nav-label">가족 공간</div>{boards.map(b=><button className={'nav-item board-nav tone-'+b.color+' '+(view===b.id?'active':'')} key={b.id} onClick={()=>navigate(b.id)}><b.icon size={18}/>{b.name}</button>)}<div className="nav-label">함께하기</div><button className={'nav-item '+(view==='chat'?'active':'')} onClick={()=>navigate('chat')}><MessageCircle size={19}/> 가족 채팅</button>{admin&&<button className={'nav-item admin-nav '+(view==='admin'?'active':'')} onClick={()=>navigate('admin')}><ShieldCheck size={19}/> 가족 관리</button>}<div className="sidebar-foot"><LockKeyhole size={14}/> 이메일 인증 회원만 이용할 수 있어요.</div></aside>
+ <div className="site-body"><aside className={'sidebar'+(mobile?' mobile-open':'')}><button className={'nav-item '+(view==='home'?'active':'')} onClick={()=>navigate('home')}><House size={19}/> 홈</button><div className="nav-label">가족 공간</div>{boards.map(b=><button className={'nav-item board-nav tone-'+b.color+' '+(view===b.id?'active':'')} key={b.id} onClick={()=>navigate(b.id)}><b.icon size={18}/>{b.name}</button>)}<div className="nav-label">함께하기</div><PushNotifications userId={member.id} wide/><button className={'nav-item '+(view==='chat'?'active':'')} onClick={()=>navigate('chat')}><MessageCircle size={19}/> 가족 채팅</button>{admin&&<button className={'nav-item admin-nav '+(view==='admin'?'active':'')} onClick={()=>navigate('admin')}><ShieldCheck size={19}/> 가족 관리</button>}<div className="sidebar-foot"><LockKeyhole size={14}/> 이메일 인증 회원만 이용할 수 있어요.</div></aside>
  <main className="main" data-tone={compose?boardTone(board):boardTone(current?.board||view)}>
  {message&&<div className="notice" role="status">{message}<button aria-label="닫기" onClick={()=>setMessage('')}><X size={16}/></button></div>}
  {compose?<section className="panel"><div className="section-head"><h2>{editPost?'글 수정':'새 이야기'}</h2><button className="icon-button" onClick={()=>setCompose(false)}><X/></button></div><form className="form" onSubmit={save}><label>게시판<select value={board} onChange={e=>setBoard(e.target.value)}>{boards.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>제목<input required maxLength={150} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>내용 (유튜브 주소를 붙여 넣으면 자동 미리보기)<textarea rows={7} maxLength={20000} value={body} onChange={e=>setBody(e.target.value)}/></label>{['calendar','anniversary','travel'].includes(board)&&<label>날짜<input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label>}<label className="upload"><Upload size={20}/> 사진·영상 첨부 (최대 50MB)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>{editPost?.media_path&&<label className="check"><input type="checkbox" checked={removeMedia} onChange={e=>setRemoveMedia(e.target.checked)}/> 기존 첨부파일 제거</label>}<div className="actions"><button type="button" className="secondary" onClick={()=>setCompose(false)}>취소</button><button className="primary" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></div></form></section>:
