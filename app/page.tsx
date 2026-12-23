@@ -17,7 +17,7 @@ type Like={post_id:string;member_id:string};
 type Chat={id:string;author_id:string;body:string;created_at:string};
 type Settings={id:number;family_name:string};
 const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
-const fmt=(s:string)=>new Date(s).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const fmt=(s:string)=>new Date(s).toLocaleString('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).replace(/-/g,'.');
 const errText=(e:unknown)=>e&&typeof e==='object'&&'message' in e?String(e.message):String(e);
 function SignedMedia({path,type}:{path:string,type:string|null}){
  const [url,setUrl]=useState(''),[error,setError]=useState(false);
