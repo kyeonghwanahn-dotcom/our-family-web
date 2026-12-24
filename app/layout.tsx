@@ -1,8 +1,8 @@
 import type {Metadata, Viewport} from 'next';
 import './globals.css';
 
-const title='OUR FAMILY · 우리 가족';
-const description='멀리 있어도 언제나 마음은 한곳에. 우리 가족의 소중한 이야기를 함께 나눠요.';
+const title='Hello, Our Days!';
+const description='우리의 행복한 일상, 지금 이 순간.';
 function publicOrigin() {
   const configured=process.env.NEXT_PUBLIC_SITE_URL?.trim();
   const vercel=process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
@@ -18,15 +18,15 @@ export const metadata:Metadata={
   description,
   robots:{index:false,follow:false},
   openGraph:{
-    title,description,siteName:'OUR FAMILY',type:'website',locale:'ko_KR',
-    images:[{url:'/family-share.jpg',width:1672,height:941,alt:'황금빛 들판과 따뜻한 저녁 하늘 · OUR FAMILY'}],
+    title,description,siteName:'Hello, Our Days!',type:'website',locale:'ko_KR',
+    images:[{url:'/family-share.jpg',width:1672,height:941,alt:'황금빛 들판과 따뜻한 저녁 하늘 · Hello, Our Days!'}],
   },
   twitter:{card:'summary_large_image',title,description,images:['/family-share.jpg']},
   manifest:'/manifest.webmanifest',
   icons:{icon:'/icons/icon-192.png',apple:'/icons/icon-192.png'},
-  appleWebApp:{capable:true,title:'OUR FAMILY',statusBarStyle:'default'},
+  appleWebApp:{capable:true,title:'Hello, Our Days!',statusBarStyle:'default'},
 };
-export const viewport:Viewport={themeColor:'#f5f1e9',width:'device-width',initialScale:1};
+export const viewport:Viewport={themeColor:'#fff9f1',width:'device-width',initialScale:1};
 export default function RootLayout({children}:{children:React.ReactNode}){
   return <html lang="ko"><body>{children}</body></html>;
 }

@@ -1,0 +1,15 @@
+/* Hello, Our Days! — the family's own garden, with warm editorial typography. */
+:root{--bg:#fff9f1;--paper:#fff;--ink:#29384a;--muted:#677383;--line:#e8e3dd;--green:#426b9b}
+.brand-icon{background:#4b78a9;color:#fff}.tiny-heart{color:#ffd39b}
+.brand strong{font-family:Georgia,'Times New Roman',serif;font-size:22px;letter-spacing:-.5px;color:#213d59}
+.brand small{font-size:10px;letter-spacing:-.15px;color:#657487}
+.hero,.guest-hero{background-image:linear-gradient(90deg,rgba(24,35,42,.76),rgba(25,35,42,.26) 64%,rgba(25,35,42,.06)),url('/our-days-garden.jpg');background-position:center 48%;background-size:cover}
+.hero{height:350px;align-items:flex-end}
+.hero>div,.guest-hero>div{padding:32px;max-width:100%}
+.hero h1,.guest-hero h1{font-family:Georgia,'Times New Roman',serif;letter-spacing:-1.5px;font-weight:700;font-size:clamp(32px,4vw,52px);line-height:1.06;margin:0 0 13px;color:#fff;text-shadow:0 2px 14px #0005}
+.hero p,.guest-hero p{font-size:clamp(15px,1.7vw,19px);font-weight:600;color:#fff;line-height:1.5;text-shadow:0 1px 8px #0008}
+.hero-button{background:#ffdfaa;color:#54402a}
+.board-card{min-height:78px}
+@media(max-width:650px){
+.hero{height:270px}.guest-hero{min-height:285px}.hero>div,.guest-hero>div{padding:24px}.hero h1,.guest-hero h1{font-size:35px}.hero p,.guest-hero p{font-size:14px}.brand strong{font-size:17px;letter-spacing:-.6px}.brand small{font-size:9px}.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding:8px 10px;gap:6px}.topbar .brand{gap:6px}.topbar .brand-icon{width:30px;height:30px}.topbar .brand-icon>svg:first-child{width:19px}.topbar .tiny-heart{width:9px;left:11px;top:14px}.topbar .top-right{margin-left:auto}.topbar .top-right .avatar{display:none}
+}

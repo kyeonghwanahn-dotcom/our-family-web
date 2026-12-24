@@ -3,7 +3,7 @@ import {authorize,publicVapid,validTarget,sendPush,type Target} from '../../../l
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export const maxDuration=60;
-const SITE='OUR FAMILY';
+const SITE='Hello, Our Days!';
 const MEMBER_TABLE='family_members';
 const FAMILY=true;
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});

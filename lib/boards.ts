@@ -7,7 +7,7 @@ export const colorLabels:Record<BoardColor,string>={blue:'파랑',purple:'보라
 const emojiIcon=(emoji:string)=>function EmojiIcon({size=24}:{size?:number|string}){
  return createElement('span',{'aria-hidden':true,style:{fontSize:typeof size==='number'?size+'px':size,lineHeight:1,display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}},emoji);
 };
-const icons={free:MessageCircle,photo:Images,video:Video,letter:Mail,diary:NotebookPen,calendar:CalendarDays,travel:Plane,anniversary:Cake,yulchon:emojiIcon("🏡"),incheon:emojiIcon("🌊"),seoul:emojiIcon("🏙️"),custom:FolderHeart};
+const icons={free:MessageCircle,photo:Images,video:Video,letter:Mail,diary:NotebookPen,calendar:CalendarDays,travel:Plane,anniversary:Cake,yulchon:emojiIcon("🏡"),incheon:emojiIcon("🌊"),seoul:emojiIcon("🏙️"),sea:emojiIcon("🚢"),custom:FolderHeart};
 export const boardIcon=(icon:string)=>icons[icon as keyof typeof icons]||FolderHeart;
 export function normalizeBoards(rows:unknown):FamilyBoard[]{
  if(!Array.isArray(rows))return [];

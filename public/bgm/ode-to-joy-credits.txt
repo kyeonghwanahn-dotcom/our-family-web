@@ -1,0 +1,11 @@
+Ode to Joy — Gentle Orchestra (환희의 송가)
+Composer: Ludwig van Beethoven (1770–1827)
+Hymn adaptation: Edward Hodges (1796–1867)
+Public-domain music setting: The Methodist Hymnal (1905), hymn 160.
+Score transcription source: Open Hymnal Project, public-domain score:
+https://openhymnal.org/Pdf/Joyful_Joyful_We_Adore_Thee-Ode_To_Joy.pdf
+https://openhymnal.org/Abc/Joyful_Joyful_We_Adore_Thee-Ode_To_Joy.abc
+New instrumental rendering of that score for this site: flute, string ensemble,
+viola, cello, and harp, performed by a software synthesizer (not a commercial recording).
+Synthesizer: FluidSynth; instrument bank: TimGM6mb (GPL-2, Tim Brechbill/David Bolton).
+No soundfont file or commercial orchestra recording is included.
