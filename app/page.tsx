@@ -102,7 +102,25 @@ function OptimizedPhoto({bucket,variants,path,alt,thumbnail=false,onOpen,forceLa
 const VARIANT_BUCKET='family-photo-variants';
 
 type Member={id:string;nickname:string;email?:string;status:'pending'|'approved'|'blocked';role:'member'|'admin'};
-type Post={id:string;author_id:string;board:string;title:string;body:string;event_date:string|null;media_path:string|null;media_type:'image'|'video'|null;created_at:string};
+type Attachment={path:string;type:'image'|'video'};
+type Post={id:string;author_id:string;board:string;title:string;body:string;event_date:string|null;media_path:string|null;media_type:'image'|'video'|null;extra_media?:Attachment[];created_at:string;updated_at?:string};
+const MAX_FILES=10;
+const MIME_EXT:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'};
+const validFile=(f:File)=>Object.prototype.hasOwnProperty.call(MIME_EXT,f.type)&&f.size>0&&f.size<=50*1024*1024;
+const fileKey=(f:File)=>JSON.stringify([f.name,f.size,f.type,f.lastModified]);
+function postMedia(p:Post|null):Attachment[]{
+ if(!p)return [];
+ const first:Attachment[]=p.media_path&&p.media_type?[{path:p.media_path,type:p.media_type}]:[];
+ const extras=Array.isArray(p.extra_media)?p.extra_media.filter(a=>a&&typeof a.path==='string'&&(a.type==='image'||a.type==='video')):[];
+ const seen=new Set<string>();
+ return [...first,...extras].filter(a=>{if(seen.has(a.path))return false;seen.add(a.path);return true});
+}
+function coverMedia(p:Post){const items=postMedia(p);return items.find(a=>a.type===(p.board==='video'?'video':'image'))||items[0];}
+function LocalFilePreview({file}:{file:File}){
+ const [url,setUrl]=useState('');
+ useEffect(()=>{if(!file.type.startsWith('image/'))return;const link=URL.createObjectURL(file);setUrl(link);return()=>URL.revokeObjectURL(link)},[file]);
+ return url?<img src={url} alt="" className="attachment-preview"/>:<Video size={28}/>;
+}
 type Comment={id:string;post_id:string;author_id:string;parent_id:string|null;body:string;created_at:string};
 type Like={post_id:string;member_id:string};
 type Chat={id:string;author_id:string;body:string;created_at:string};
@@ -140,7 +158,7 @@ function Guest({session,member,refresh,onOut}:{session:Session|null;member:Membe
 export default function Home(){
  const [session,setSession]=useState<Session|null>(null),[member,setMember]=useState<Member|null>(null),[checking,setChecking]=useState(true),[message,setMessage]=useState(''),[view,setView]=useState('home'),[mobile,setMobile]=useState(false);
  const [members,setMembers]=useState<Member[]>([]),[adminMembers,setAdminMembers]=useState<Member[]>([]),[posts,setPosts]=useState<Post[]>([]),[comments,setComments]=useState<Comment[]>([]),[likes,setLikes]=useState<Like[]>([]),[chats,setChats]=useState<Chat[]>([]),[settings,setSettings]=useState<Settings>({id:1,family_name:'Hello, Our Days!'});
- const [selected,setSelected]=useState<string|null>(null),[compose,setCompose]=useState(false),[editPost,setEditPost]=useState<Post|null>(null),[search,setSearch]=useState(''),[title,setTitle]=useState(''),[body,setBody]=useState(''),[board,setBoard]=useState('free'),[eventDate,setEventDate]=useState(''),[file,setFile]=useState<File|null>(null),[removeMedia,setRemoveMedia]=useState(false),[busy,setBusy]=useState(false);
+ const [selected,setSelected]=useState<string|null>(null),[compose,setCompose]=useState(false),[editPost,setEditPost]=useState<Post|null>(null),[search,setSearch]=useState(''),[title,setTitle]=useState(''),[body,setBody]=useState(''),[board,setBoard]=useState('free'),[eventDate,setEventDate]=useState(''),[files,setFiles]=useState<File[]>([]),[removedPaths,setRemovedPaths]=useState<string[]>([]),[dragging,setDragging]=useState(false),[uploadProgress,setUploadProgress]=useState(''),[busy,setBusy]=useState(false);
  const [commentText,setCommentText]=useState(''),[reply,setReply]=useState<string|null>(null),[chatText,setChatText]=useState(''),[familyName,setFamilyName]=useState('Hello, Our Days!');
  const me=session?.user.id,approved=member?.status==='approved',admin=approved&&member?.role==='admin',active=useRef<string|null>(null);
  const music=useBackgroundMusic(approved);
@@ -173,7 +191,7 @@ export default function Home(){
   setAllBoards(normalizeBoards(data));setBoardsLoaded(true);
  }
  useEffect(()=>{if(!approved||!me){setAllBoards([]);setBoardsLoaded(false);return;}void refreshBoards();const timer=setInterval(()=>void refreshBoards(),15000);return()=>clearInterval(timer)},[approved,me]);
- function clear(){setAllBoards([]);setBoardsLoaded(false);setMember(null);setMembers([]);setAdminMembers([]);setPosts([]);setComments([]);setLikes([]);setChats([]);setSelected(null);setCompose(false);setEditPost(null);setTitle('');setBody('');setFile(null);setCommentText('');setChatText('');setView('home');setSettings({id:1,family_name:'Hello, Our Days!'});}
+ function clear(){setAllBoards([]);setBoardsLoaded(false);setMember(null);setMembers([]);setAdminMembers([]);setPosts([]);setComments([]);setLikes([]);setChats([]);setSelected(null);setCompose(false);setEditPost(null);setTitle('');setBody('');setFiles([]);setRemovedPaths([]);setDragging(false);setCommentText('');setChatText('');setView('home');setSettings({id:1,family_name:'Hello, Our Days!'});}
  useEffect(()=>{if(!supabase){setChecking(false);return}const client=supabase;
   const {data:{subscription}}=client.auth.onAuthStateChange((_event,s)=>{if(active.current!==s?.user.id){active.current=s?.user.id||null;clear()}setSession(s);setChecking(false)});
   return()=>subscription.unsubscribe();
@@ -182,7 +200,7 @@ export default function Home(){
   if(!supabase||!me)return;const client=supabase,id=me;
   try {if(register){const {error}=await client.rpc('family_register');if(error)throw error;}
   const {data,error}=await client.from('family_members').select('id,nickname,status,role').eq('id',id).maybeSingle();if(error)throw error;
-  if(active.current===id){setMember(data as Member|null);setMessage('');if(data?.status!=='approved'){setPosts([]);setComments([]);setLikes([]);setChats([]);setMembers([]);setAdminMembers([]);setSelected(null);setCompose(false);setFile(null);}}}
+  if(active.current===id){setMember(data as Member|null);setMessage('');if(data?.status!=='approved'){setPosts([]);setComments([]);setLikes([]);setChats([]);setMembers([]);setAdminMembers([]);setSelected(null);setCompose(false);setFiles([]);setRemovedPaths([]);setDragging(false);}}}
   catch(e){if(active.current===id){setMember(null);setMessage(errText(e));}}
  }
  useEffect(()=>{if(!me)return;void refreshMember(true);const timer=setInterval(()=>void refreshMember(false),8000);return()=>clearInterval(timer)},[me]);
@@ -199,42 +217,91 @@ export default function Home(){
  useEffect(()=>{if(!approved||view!=='chat'||!me)return;void refreshChat();const timer=setInterval(()=>void refreshChat(),3000);return()=>clearInterval(timer)},[approved,view,me]);
  useEffect(()=>{if(view==='admin'&&admin){void refreshAdmin();setFamilyName(settings.family_name);}},[view,admin]);
  const who=(id:string)=>id===me?member?.nickname||'나':members.find(m=>m.id===id)?.nickname||'가족';
- const navigate=(v:string)=>{setView(v);setSelected(null);setCompose(false);setSearch('');setMobile(false);setMessage('');setReply(null);};
- function startWrite(b?:string,p?:Post){const target=p?.board||b||(activeBoardIds.has('free')?'free':boards[0]?.id);if(!target||!activeBoardIds.has(target)){setMessage('사용 가능한 게시판이 없습니다.');return;}setBoard(target);setTitle(p?.title||'');setBody(p?.body||'');setEventDate(p?.event_date||'');setFile(null);setRemoveMedia(false);setEditPost(p||null);setCompose(true);setMessage('');}
+ const navigate=(v:string)=>{if(busy&&compose)return;setView(v);setSelected(null);setCompose(false);setSearch('');setMobile(false);setMessage('');setReply(null);};
+ function startWrite(b?:string,p?:Post){if(busy)return;const target=p?.board||b||(activeBoardIds.has('free')?'free':boards[0]?.id);if(!target||!activeBoardIds.has(target)){setMessage('사용 가능한 게시판이 없습니다.');return;}setBoard(target);setTitle(p?.title||'');setBody(p?.body||'');setEventDate(p?.event_date||'');setFiles([]);setRemovedPaths([]);setDragging(false);setUploadProgress('');setEditPost(p||null);setCompose(true);setMessage('');}
+ const existingMedia=postMedia(editPost).filter(a=>!removedPaths.includes(a.path));
+ function addFiles(incoming:File[]){
+  if(busy||!incoming.length)return;
+  if(incoming.some(f=>!validFile(f))){setMessage('JPG, PNG, WebP, GIF, MP4, WebM, MOV 파일을 선택해 주세요. 파일당 50MB 이하입니다.');return;}
+  const known=new Set(files.map(fileKey));
+  const added=incoming.filter(f=>{const key=fileKey(f);if(known.has(key))return false;known.add(key);return true});
+  const next=[...files,...added];
+  if(existingMedia.length+next.length>MAX_FILES){setMessage('기존 첨부파일과 합하여 최대 10개까지 첨부할 수 있습니다.');return;}
+  if(existingMedia.filter(a=>a.type==='video').length+next.filter(f=>f.type.startsWith('video/')).length>1){setMessage('동영상은 게시글당 1개까지 첨부할 수 있습니다.');return;}
+  setFiles(next);setMessage('');
+ }
  async function save(e:FormEvent){
-  e.preventDefault();if(!supabase||!approved||!me||busy)return;setBusy(true);setMessage('');
-  const client=supabase;let uploaded:string|null=null;
+  e.preventDefault();if(!supabase||!approved||!me||busy)return;setBusy(true);setMessage('');setUploadProgress('');
+  const client=supabase,uploaded:Attachment[]=[];
+  let writeStarted=false,committed=false,definiteFailure=false;
+  async function cleanup(items:Attachment[]){
+   if(!items.length)return;
+   const photos=items.filter(a=>a.type==='image').flatMap(a=>[variantPath(a.path,400),variantPath(a.path,1600)]);
+   const results=await Promise.allSettled([client.storage.from('family-media').remove(items.map(a=>a.path)),...(photos.length?[client.storage.from(VARIANT_BUCKET).remove(photos)]:[])]);
+   return results.some(r=>r.status==='rejected'||!!r.value.error);
+  }
   try{
    if(!title.trim())throw new Error('제목을 입력해 주세요.');
    if(!activeBoardIds.has(board))throw new Error('현재 사용 가능한 게시판을 선택해 주세요.');
    if(['calendar','anniversary'].includes(board)&&!eventDate)throw new Error('날짜를 선택해 주세요.');
-   let path=removeMedia?null:editPost?.media_path||null,kind=removeMedia?null:editPost?.media_type||null;
-   if(file){const allowed=['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime'];if(!allowed.includes(file.type)||file.size>50*1024*1024)throw new Error('지원되는 사진 또는 영상(50MB 이하)을 선택해 주세요.');
-    const ext=({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'} as Record<string,string>)[file.type];
-    kind=file.type.startsWith('video/')?'video':'image';
+   if(files.some(f=>!validFile(f))||existingMedia.length+files.length>MAX_FILES)throw Error('첨부파일의 형식과 개수를 확인해 주세요.');
+   const kinds=[...existingMedia.map(a=>a.type),...files.map(f=>f.type.startsWith('video/')?'video':'image')];
+   if(kinds.filter(k=>k==='video').length>1)throw Error('동영상은 게시글당 1개까지 첨부할 수 있습니다.');
+   if(board==='photo'&&!kinds.includes('image'))throw Error('사진첩에는 사진을 첨부해 주세요.');
+   if(board==='video'&&!kinds.includes('video')&&!youtubeVideos(title+'\n'+body).length)throw Error('영상첩에는 영상 파일 또는 유튜브 링크를 첨부해 주세요.');
+   for(const [i,file] of files.entries()){
+    setUploadProgress('첨부파일 업로드 '+(i+1)+' / '+files.length);
+    const kind:Attachment['type']=file.type.startsWith('video/')?'video':'image';
     const image=kind==='image',keepGif=file.type==='image/gif',blob=image&&!keepGif?await webp(file,1600):file;
-    path=me+'/'+crypto.randomUUID()+(image&&!keepGif?'-opt.webp':'.'+ext);
-    const {error}=await client.storage.from('family-media').upload(path,blob,{contentType:image&&!keepGif?'image/webp':file.type,cacheControl:image?CACHE_SECONDS:'300'});if(error)throw error;uploaded=path;
-    if(image){const thumb=await webp(file,400);const result=await client.storage.from(VARIANT_BUCKET).upload(variantPath(path,400),thumb,{contentType:'image/webp',upsert:false,cacheControl:CACHE_SECONDS});if(result.error)throw result.error;if(keepGif){const large=await webp(file,1600);const v=await client.storage.from(VARIANT_BUCKET).upload(variantPath(path,1600),large,{contentType:'image/webp',upsert:false,cacheControl:CACHE_SECONDS});if(v.error)throw v.error;}}
+    const path=me+'/'+crypto.randomUUID()+(image&&!keepGif?'-opt.webp':'.'+MIME_EXT[file.type]);
+    const {error}=await client.storage.from('family-media').upload(path,blob,{contentType:image&&!keepGif?'image/webp':file.type,cacheControl:image?CACHE_SECONDS:'300'});
+    if(error)throw error;
+    uploaded.push({path,type:kind});
+    if(image){
+     const thumb=await webp(file,400);
+     const result=await client.storage.from(VARIANT_BUCKET).upload(variantPath(path,400),thumb,{contentType:'image/webp',upsert:false,cacheControl:CACHE_SECONDS});
+     if(result.error)throw result.error;
+     if(keepGif){const large=await webp(file,1600);const v=await client.storage.from(VARIANT_BUCKET).upload(variantPath(path,1600),large,{contentType:'image/webp',upsert:false,cacheControl:CACHE_SECONDS});if(v.error)throw v.error;}
+    }
    }
-   if(board==='photo'&&kind!=='image')throw new Error('사진첩에는 사진을 첨부해 주세요.');
-   if(board==='video'&&kind!=='video'&&!youtubeVideos(title+'\n'+body).length)throw new Error('영상첩에는 영상 파일 또는 유튜브 링크를 첨부해 주세요.');
-   const payload={board,title:title.trim(),body:body.trim(),event_date:eventDate||null,media_path:path,media_type:kind,updated_at:new Date().toISOString()};
-   const result=editPost?await client.from('family_posts').update(payload).eq('id',editPost.id).select('id').single():await client.from('family_posts').insert({...payload,author_id:me}).select('id').single();
-   if(result.error)throw result.error;
-   uploaded=null;
-   if(editPost?.media_path&&editPost.media_path!==path){await client.storage.from('family-media').remove([editPost.media_path]);if(editPost.media_type==='image')await client.storage.from(VARIANT_BUCKET).remove([variantPath(editPost.media_path,400),variantPath(editPost.media_path,1600)]);}
-   setCompose(false);setSelected(result.data.id);setView(board);await refreshData();
-  }catch(e){if(uploaded){await client.storage.from('family-media').remove([uploaded]);await client.storage.from(VARIANT_BUCKET).remove([variantPath(uploaded,400),variantPath(uploaded,1600)]);}setMessage(errText(e));}
-  finally{setBusy(false)}
+   if(active.current!==me)throw Error('로그인 상태가 변경되었습니다.');
+   const all=[...existingMedia,...uploaded],first=all[0];
+   const payload={board,title:title.trim(),body:body.trim(),event_date:eventDate||null,media_path:first?.path||null,media_type:first?.type||null,extra_media:all.slice(1),updated_at:new Date().toISOString()};
+   setUploadProgress('게시글 저장 중…');writeStarted=true;
+   let query=editPost?client.from('family_posts').update(payload).eq('id',editPost.id):null;
+   if(query&&editPost?.updated_at)query=query.eq('updated_at',editPost.updated_at);
+   const result=query?await query.select('id').maybeSingle():await client.from('family_posts').insert({...payload,author_id:me}).select('id').single();
+   if(result.error){definiteFailure=/^[0-9A-Z]{5}$/.test(result.error.code||'')&&!result.error.code.startsWith('08');throw result.error;}
+   if(!result.data){definiteFailure=true;throw Error('게시글이 이미 변경되었습니다. 최신 글을 다시 열어 수정해 주세요.');}
+   committed=true;
+   const removed=postMedia(editPost).filter(a=>!all.some(b=>a.path===b.path));
+   const cleanupFailed=await cleanup(removed);
+   setCompose(false);setEditPost(null);setFiles([]);setRemovedPaths([]);setSelected(result.data.id);setView(board);await refreshData();
+   if(cleanupFailed)setMessage('저장되었습니다. 일부 이전 첨부파일 정리는 관리자 확인이 필요합니다.');
+  }catch(e){
+   if(!committed&&(!writeStarted||definiteFailure))await cleanup(uploaded);
+   setMessage(errText(e)+(writeStarted&&!definiteFailure&&!committed?' 저장 결과가 불확실합니다. 목록에서 저장 여부를 확인 후 다시 시도해 주세요.':committed?' 글은 저장되었습니다. 목록을 새로고침해 주세요.':''));
+  }finally{setBusy(false);setUploadProgress('');}
  }
- async function removePost(p:Post){if(!supabase||!confirm('이 게시글과 댓글을 삭제할까요?'))return;const {error}=await supabase.from('family_posts').delete().eq('id',p.id).select('id').single();if(error){setMessage(error.message);return}if(p.media_path){await supabase.storage.from('family-media').remove([p.media_path]);if(p.media_type==='image')await supabase.storage.from(VARIANT_BUCKET).remove([variantPath(p.media_path,400),variantPath(p.media_path,1600)]);}setSelected(null);await refreshData()}
+ async function removePost(p:Post){
+  if(!supabase||busy||!confirm('이 게시글과 댓글을 삭제할까요?'))return;
+  const client=supabase;setBusy(true);
+  try{
+   const {error}=await client.from('family_posts').delete().eq('id',p.id).select('id').single();
+   if(error)throw error;
+   const items=postMedia(p);
+   const photos=items.filter(a=>a.type==='image').flatMap(a=>[variantPath(a.path,400),variantPath(a.path,1600)]);
+   const results=await Promise.allSettled([...(items.length?[client.storage.from('family-media').remove(items.map(a=>a.path))]:[]),...(photos.length?[client.storage.from(VARIANT_BUCKET).remove(photos)]:[])]);
+   setSelected(null);await refreshData();
+   if(results.some(r=>r.status==='rejected'||!!r.value.error))setMessage('글은 삭제되었습니다. 일부 첨부파일 정리는 관리자 확인이 필요합니다.');
+  }catch(e){setMessage(errText(e))}finally{setBusy(false)}
+ }
  async function like(p:Post){if(!supabase||!me||busy)return;setBusy(true);const has=likes.some(l=>l.post_id===p.id&&l.member_id===me);const {error}=has?await supabase.from('family_likes').delete().eq('post_id',p.id).eq('member_id',me):await supabase.from('family_likes').insert({post_id:p.id,member_id:me});if(error)setMessage(error.message);await refreshData();setBusy(false)}
  async function addComment(e:FormEvent,p:Post){e.preventDefault();if(!supabase||!commentText.trim()||busy)return;setBusy(true);const {error}=await supabase.from('family_comments').insert({post_id:p.id,body:commentText.trim(),parent_id:reply});if(error)setMessage(error.message);else{setCommentText('');setReply(null);await refreshData()}setBusy(false)}
  async function sendChat(e:FormEvent){e.preventDefault();if(!supabase||!chatText.trim()||busy)return;setBusy(true);const {error}=await supabase.from('family_chat').insert({body:chatText.trim()});if(error)setMessage(error.message);else{setChatText('');await refreshChat()}setBusy(false)}
  async function setStatus(id:string,status:string){if(!supabase||!admin)return;const {error}=await supabase.rpc('family_set_status',{target:id,new_status:status});if(error)setMessage(error.message);else{await refreshAdmin();await refreshData()}}
  async function saveSettings(e:FormEvent){e.preventDefault();if(!supabase||!admin)return;const {error}=await supabase.from('family_settings').update({family_name:familyName.trim()||'Hello, Our Days!'}).eq('id',1);if(error)setMessage(error.message);else{setMessage('가족 설정을 저장했습니다.');await refreshData()}}
- async function out(){await disableDevicePush();if(supabase)await supabase.auth.signOut();active.current=null;clear();setSession(null);}
+ async function out(){if(busy&&compose)return;await disableDevicePush();if(supabase)await supabase.auth.signOut();active.current=null;clear();setSession(null);}
  const current=posts.find(p=>p.id===selected&&activeBoardIds.has(p.board)),filtered=posts.filter(p=>activeBoardIds.has(p.board)&&(view==='home'||p.board===view)&&(!search||[p.title,p.body,who(p.author_id)].join(' ').toLowerCase().includes(search.toLowerCase())));
  const upcoming=posts.filter(p=>activeBoardIds.has(p.board)&&p.event_date&&p.event_date>=localDay()).sort((a,b)=>(a.event_date||'').localeCompare(b.event_date||'')).slice(0,4);
  useEffect(()=>{if(boardsLoaded&&!['home','admin','chat'].includes(view)&&!allBoards.some(b=>b.id===view&&b.active)){setView('home');setSelected(null);setCompose(false);}},[boardsLoaded,allBoards,view]);
@@ -249,11 +316,18 @@ export default function Home(){
  <div className="site-body"><aside className={'sidebar'+(mobile?' mobile-open':'')}><button className={'nav-item '+(view==='home'?'active':'')} onClick={()=>navigate('home')}><House size={19}/> 홈</button><div className="nav-label">우리의 일상</div>{boards.map(b=><button className={'nav-item board-nav tone-'+b.color+' '+(view===b.id?'active':'')} key={b.id} onClick={()=>navigate(b.id)}><b.icon size={18}/>{b.name}</button>)}<div className="nav-label">함께하기</div><button className={'nav-item '+(view==='chat'?'active':'')} onClick={()=>navigate('chat')}><MessageCircle size={19}/> 가족 채팅</button>{admin&&<button className={'nav-item admin-nav '+(view==='admin'?'active':'')} onClick={()=>navigate('admin')}><ShieldCheck size={19}/> 가족 관리</button>}<div className="sidebar-foot"><LockKeyhole size={14}/> 이메일 인증 회원만 이용할 수 있어요.</div></aside>
  <main className="main" data-tone={compose?boardTone(board):boardTone(current?.board||view)}>
  {message&&<div className="notice" role="status">{message}<button aria-label="닫기" onClick={()=>setMessage('')}><X size={16}/></button></div>}
- {compose?<section className="panel"><div className="section-head"><h2>{editPost?'글 수정':'새 이야기'}</h2><button className="icon-button" onClick={()=>setCompose(false)}><X/></button></div><form className="form" onSubmit={save}><label>게시판<select value={board} onChange={e=>setBoard(e.target.value)}>{boards.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>제목<input required maxLength={150} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>내용 (유튜브 주소를 붙여 넣으면 자동 미리보기)<textarea rows={7} maxLength={20000} value={body} onChange={e=>setBody(e.target.value)}/></label>{['calendar','anniversary','travel'].includes(board)&&<label>날짜<input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label>}<label className="upload"><Upload size={20}/> 사진·영상 첨부 (최대 50MB)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>{editPost?.media_path&&<label className="check"><input type="checkbox" checked={removeMedia} onChange={e=>setRemoveMedia(e.target.checked)}/> 기존 첨부파일 제거</label>}<div className="actions"><button type="button" className="secondary" onClick={()=>setCompose(false)}>취소</button><button className="primary" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></div></form></section>:
- current?<section className="panel"><button className="text-link back" onClick={()=>{setSelected(null);setReply(null);}}><ArrowLeft size={17}/> 목록</button><div className="post-detail"><span className={'post-board '+boardTone(current.board)}>{boardName(current.board)}</span><h1>{current.title}</h1><small>{who(current.author_id)} · {fmt(current.created_at)} {current.event_date&&' · '+current.event_date} · 조회 {countView(current.id)}</small><p>{current.body}</p>{postYoutubeVideos(current).map(v=><YoutubePlayer key={v.id} video={v}/>)}{current.media_path&&<div className="post-media">{current.media_type==='image'&&<PhotoSavingToggle/>}<SignedMedia path={current.media_path} type={current.media_type}/></div>}<div className="actions"><button className={'secondary '+(likes.some(l=>l.post_id===current.id&&l.member_id===me)?'liked':'')} disabled={busy} onClick={()=>void like(current)}><Heart size={17}/> 좋아요 {likes.filter(l=>l.post_id===current.id).length}</button>{current.author_id===me&&<button className="secondary" onClick={()=>startWrite(undefined,current)}>수정</button>}{(current.author_id===me||admin)&&<button className="secondary" onClick={()=>void removePost(current)}><Trash2 size={15}/> 삭제</button>}</div></div><h3>댓글 {comments.filter(c=>c.post_id===current.id).length}</h3>{comments.filter(c=>c.post_id===current.id&&!c.parent_id).map(c=>commentRow(c))}<form className="comment-form" onSubmit={e=>addComment(e,current)}>{reply&&<div className="reply-note">답글 작성 중 <button type="button" onClick={()=>setReply(null)}>취소</button></div>}<textarea required maxLength={3000} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="따뜻한 댓글을 남겨 주세요."/><button className="primary" disabled={busy}><Send size={16}/> 등록</button></form></section>:
+ {compose?<section className="panel"><div className="section-head"><h2>{editPost?'글 수정':'새 이야기'}</h2><button className="icon-button" disabled={busy} onClick={()=>setCompose(false)}><X/></button></div><form className="form" onSubmit={save}><label>게시판<select value={board} onChange={e=>setBoard(e.target.value)}>{boards.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label><label>제목<input required maxLength={150} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>내용 (유튜브 주소를 붙여 넣으면 자동 미리보기)<textarea rows={7} maxLength={20000} value={body} onChange={e=>setBody(e.target.value)}/></label>{['calendar','anniversary','travel'].includes(board)&&<label>날짜<input type="date" value={eventDate} onChange={e=>setEventDate(e.target.value)}/></label>}<div className="family-attachments">
+ <div className={'family-dropzone'+(dragging?' is-dragging':'')+(busy?' is-disabled':'')} onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect=busy?'none':'copy';if(!busy)setDragging(true)}} onDragLeave={e=>{if(!(e.relatedTarget instanceof Node)||!e.currentTarget.contains(e.relatedTarget))setDragging(false)}} onDrop={e=>{e.preventDefault();setDragging(false);addFiles(Array.from(e.dataTransfer.files))}}>
+ <label className="family-file-pick"><Upload size={24}/><b>사진·영상 여러 개 선택</b><small>여기에 파일을 끌어다 놓거나 눌러서 선택하세요.</small><input disabled={busy} type="file" multiple accept={Object.keys(MIME_EXT).join(',')} onChange={e=>{addFiles(Array.from(e.target.files||[]));e.target.value=''}}/></label>
+ </div><small className="attachment-count">{existingMedia.length+files.length} / {MAX_FILES}개 · 파일당 50MB · 동영상 최대 1개</small>
+ {(existingMedia.length+files.length)>0&&<ul className="attachment-list">{existingMedia.map((a,i)=><li key={a.path}><span className="attachment-preview existing-preview">{a.type==='image'?<Images size={22}/>:<Video size={22}/>}</span><span className="attachment-name">기존 {a.type==='image'?'사진':'동영상'} {i+1}</span><button type="button" className="secondary" disabled={busy} aria-label={'기존 첨부 '+(i+1)+' 제거'} onClick={()=>setRemovedPaths(old=>[...old,a.path])}><X size={16}/></button></li>)}{files.map((f,i)=><li key={fileKey(f)}><LocalFilePreview file={f}/><span className="attachment-name">{f.name}<small>{(f.size/1024/1024).toFixed(2)}MB</small></span><button type="button" className="secondary" disabled={busy} aria-label={f.name+' 제거'} onClick={()=>setFiles(old=>old.filter((_,j)=>j!==i))}><X size={16}/></button></li>)}</ul>}
+ {removedPaths.length>0&&<button type="button" className="secondary" disabled={busy||postMedia(editPost).length+files.length>MAX_FILES||postMedia(editPost).filter(a=>a.type==='video').length+files.filter(f=>f.type.startsWith('video/')).length>1} onClick={()=>setRemovedPaths([])}>기존 첨부 제거 취소</button>}
+ {uploadProgress&&<div role="status" aria-live="polite">{uploadProgress}</div>}
+ </div><div className="actions"><button type="button" className="secondary" disabled={busy} onClick={()=>setCompose(false)}>취소</button><button className="primary" disabled={busy}>{busy?'저장 중…':'저장하기'}</button></div></form></section>:
+ current?<section className="panel"><button className="text-link back" onClick={()=>{setSelected(null);setReply(null);}}><ArrowLeft size={17}/> 목록</button><div className="post-detail"><span className={'post-board '+boardTone(current.board)}>{boardName(current.board)}</span><h1>{current.title}</h1><small>{who(current.author_id)} · {fmt(current.created_at)} {current.event_date&&' · '+current.event_date} · 조회 {countView(current.id)}</small><p>{current.body}</p>{postYoutubeVideos(current).map(v=><YoutubePlayer key={v.id} video={v}/>)}{postMedia(current).length>0&&<div className="post-media">{postMedia(current).some(a=>a.type==='image')&&<PhotoSavingToggle/>}<div className="family-media-stack">{postMedia(current).map(a=><SignedMedia key={a.path} path={a.path} type={a.type}/>)}</div></div>}<div className="actions"><button className={'secondary '+(likes.some(l=>l.post_id===current.id&&l.member_id===me)?'liked':'')} disabled={busy} onClick={()=>void like(current)}><Heart size={17}/> 좋아요 {likes.filter(l=>l.post_id===current.id).length}</button>{current.author_id===me&&<button className="secondary" onClick={()=>startWrite(undefined,current)}>수정</button>}{(current.author_id===me||admin)&&<button className="secondary" onClick={()=>void removePost(current)}><Trash2 size={15}/> 삭제</button>}</div></div><h3>댓글 {comments.filter(c=>c.post_id===current.id).length}</h3>{comments.filter(c=>c.post_id===current.id&&!c.parent_id).map(c=>commentRow(c))}<form className="comment-form" onSubmit={e=>addComment(e,current)}>{reply&&<div className="reply-note">답글 작성 중 <button type="button" onClick={()=>setReply(null)}>취소</button></div>}<textarea required maxLength={3000} value={commentText} onChange={e=>setCommentText(e.target.value)} placeholder="따뜻한 댓글을 남겨 주세요."/><button className="primary" disabled={busy}><Send size={16}/> 등록</button></form></section>:
  view==='home'?<><div className="hero"><div><h1>{settings.family_name==='OUR FAMILY'?'Hello, Our Days!':settings.family_name}</h1><p>우리의 행복한 일상, 지금 이 순간.</p><button className="hero-button" onClick={()=>startWrite()}><Plus size={17}/> 오늘의 순간 남기기</button></div></div><section className="panel" style={{display:'flex',justifyContent:'space-around',gap:12,textAlign:'center'}}><div><small>오늘 방문자</small><h2>{visitStats?visitStats.today.toLocaleString():'—'}</h2></div><div><small>누적 방문자</small><h2>{visitStats?visitStats.total.toLocaleString():'—'}</h2></div></section><div className="section-head"><h2>함께 나누는 우리의 일상</h2></div>{!boardsLoaded&&<p className="muted">게시판을 불러오는 중입니다.</p>}<div className="board-grid">{boards.map(b=><button className={'board-card tone-'+b.color} key={b.id} onClick={()=>navigate(b.id)}><span className={'board-icon '+b.color}><b.icon size={24}/></span><b>{b.name}</b><small>{posts.filter(p=>p.board===b.id).length}개 이야기</small><ChevronRight size={16}/></button>)}</div><section className="panel"><div className="section-head"><h2>지금 올라온 가족 소식</h2><button className="text-link" onClick={()=>navigate(boards[0]?.id||'home')}>게시판 <ChevronRight size={14}/></button></div>{filtered.length?filtered.slice(0,8).map(postRow):<div className="empty"><NotebookPen size={27}/><p>아직 새 소식이 없어요. 오늘의 순간을 남겨 보세요.</p></div>}</section></>:
  view==='chat'?<section className="panel chat-panel"><div className="section-head"><h2>가족 채팅</h2><span className="private"><LockKeyhole size={13}/> 비공개 · 자동 갱신</span></div><div className="chat-list">{!chats.length&&<div className="empty">오늘의 안부를 전해 보세요.</div>}{chats.map(c=><div className={'chat-message '+(c.author_id===me?'mine':'')} key={c.id}><small>{who(c.author_id)} · {fmt(c.created_at)}</small><p>{c.body}</p></div>)}</div><form className="chat-form" onSubmit={sendChat}><input required value={chatText} onChange={e=>setChatText(e.target.value)} maxLength={3000} placeholder="메시지 보내기"/><button className="primary" disabled={busy}><Send size={18}/> 전송</button></form></section>:
  view==='admin'&&admin?<section className="panel"><div className="section-head"><h2>가족 관리</h2><button className="secondary" onClick={()=>void refreshAdmin()}><RefreshCw size={15}/> 새로고침</button></div><p className="muted">이메일 인증을 마친 회원은 자동 가입됩니다. 필요하면 계정을 차단하거나 다시 허용할 수 있습니다.</p><div className="admin-list">{adminMembers.map(m=><div key={m.id}><div><b>{m.nickname}</b><small>{m.email} · {m.role==='admin'?'관리자':m.status==='approved'?'가입 완료':m.status==='blocked'?'차단됨':'가입 대기'}</small></div>{m.role!=='admin'&&<div className="actions"><button className="secondary" onClick={()=>void setStatus(m.id,'approved')}>허용</button><button className="secondary" onClick={()=>void setStatus(m.id,'blocked')}>차단</button></div>}</div>)}</div><h3>가족 홈페이지 설정</h3><form className="form" onSubmit={saveSettings}><label>홈페이지 이름<input required maxLength={60} value={familyName} onChange={e=>setFamilyName(e.target.value)}/></label><button className="primary">설정 저장</button></form><BoardAdmin boards={allBoards} onChange={refreshBoards}/><AdminMusic config={music.config} onChange={music.setConfig} error={music.error}/></section>:
- <section className="panel"><div className="section-head"><h2>{boardName(view)}</h2><button className="primary" onClick={()=>startWrite(view)}><Plus size={16}/> 글쓰기</button></div><div className="search"><Search size={17}/><input placeholder="제목, 내용, 글쓴이 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?(['photo','video'].includes(view)?<div className="gallery">{filtered.map(p=><div className="gallery-card" key={p.id}>{p.media_path&&<SignedMedia path={p.media_path} type={p.media_type} thumbnail/>}<button onClick={()=>open(p)}><b>{p.title}</b><small>{who(p.author_id)} · {fmt(p.created_at)} · 조회 {countView(p.id)}</small></button></div>)}</div>:filtered.map(postRow)):<div className="empty"><NotebookPen size={28}/><p>아직 게시글이 없습니다.</p><button className="secondary" onClick={()=>startWrite(view)}>첫 오늘의 순간 남기기</button></div>}</section>}
+ <section className="panel"><div className="section-head"><h2>{boardName(view)}</h2><button className="primary" onClick={()=>startWrite(view)}><Plus size={16}/> 글쓰기</button></div><div className="search"><Search size={17}/><input placeholder="제목, 내용, 글쓴이 검색" value={search} onChange={e=>setSearch(e.target.value)}/></div>{filtered.length?(['photo','video'].includes(view)?<div className="gallery">{filtered.map(p=>{const cover=coverMedia(p);return <div className="gallery-card" key={p.id}>{cover&&<SignedMedia path={cover.path} type={cover.type} thumbnail/>}<button onClick={()=>open(p)}><b>{p.title}</b><small>{who(p.author_id)} · {fmt(p.created_at)} · 조회 {countView(p.id)}{postMedia(p).length>1?' · 첨부 '+postMedia(p).length+'개':''}</small></button></div>})}</div>:filtered.map(postRow)):<div className="empty"><NotebookPen size={28}/><p>아직 게시글이 없습니다.</p><button className="secondary" onClick={()=>startWrite(view)}>첫 오늘의 순간 남기기</button></div>}</section>}
  </main><aside className="rightbar"><section className="side-card profile"><span className="avatar large"><UserRound size={26}/></span><b>{member.nickname}님, 반가워요.</b><small>오늘도 우리 가족과 함께</small><button className="secondary" onClick={()=>startWrite()}><Plus size={16}/> 새 글 작성</button></section><section className="side-card"><div className="section-head"><b>함께할 다음 순간</b><CalendarDays size={17}/></div>{upcoming.length?upcoming.map(p=><button className="event" key={p.id} onClick={()=>open(p)}><strong>{p.event_date?.slice(5).replace('-','/')}</strong><span>{p.title}</span></button>):<small className="muted">등록된 일정이 없어요.</small>}<button className="text-link" onClick={()=>navigate('calendar')}>일정 모두 보기</button></section><section className="side-card"><b>가족 채팅</b><small>같은 순간을 나눠요.</small><button className="primary" onClick={()=>navigate('chat')}><MessageCircle size={17}/> 채팅방 입장</button></section></aside></div><footer>Hello, Our Days! · 함께하는 매일이 소중해요.{visitStats&&<span> · 오늘 방문 {visitStats.today.toLocaleString()} · 누적 {visitStats.total.toLocaleString()}</span>}</footer></div>
 }

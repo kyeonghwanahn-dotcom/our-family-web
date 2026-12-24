@@ -38,11 +38,11 @@ export function useBackgroundMusic(approved:boolean){
 
 export function BackgroundMusic({config}:{config:Config|null}){
   const audio=useRef<HTMLAudioElement>(null),want=useRef(true),[playing,setPlaying]=useState(false),[volume,setVolume]=useState(.12),[trackId,setTrackId]=useState(''),[open,setOpen]=useState(false),[initialized,setInitialized]=useState(false),[message,setMessage]=useState('');
-  const tracks=(config?.tracks||[]).map(t=>t.path==='builtin'?{...t,title:'환희의 송가 · Gentle Orchestra'}:t);
+  const tracks=(config?.tracks||[]).map(t=>t.path==='builtin'?{...t,title:'우리의 행복한 일상'}:t);
   const track=tracks.find(t=>t.id===trackId)||tracks[0];
   const [signed,setSigned]=useState<{path:string;url:string}|null>(null);
   const path=config?.enabled&&track?track.path:'';
-  const src=path==='builtin'?'/bgm/ode-to-joy-orchestra.mp3':signed?.path===path?signed.url:'';
+  const src=path==='builtin'?'/bgm/our-days-background-20261224.mp3':signed?.path===path?signed.url:'';
   useEffect(()=>{
     if(!path||path==='builtin'||!supabase){setSigned(null);return;}
     const client=supabase;let live=true;setSigned(null);

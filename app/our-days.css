@@ -13,3 +13,23 @@
 @media(max-width:650px){
 .hero{height:270px}.guest-hero{min-height:285px}.hero>div,.guest-hero>div{padding:24px}.hero h1,.guest-hero h1{font-size:35px}.hero p,.guest-hero p{font-size:14px}.brand strong{font-size:17px;letter-spacing:-.6px}.brand small{font-size:9px}.topbar{height:auto;min-height:64px;flex-wrap:wrap;padding:8px 10px;gap:6px}.topbar .brand{gap:6px}.topbar .brand-icon{width:30px;height:30px}.topbar .brand-icon>svg:first-child{width:19px}.topbar .tiny-heart{width:9px;left:11px;top:14px}.topbar .top-right{margin-left:auto}.topbar .top-right .avatar{display:none}
 }
+
+/* Multi-file composer: keyboard/mobile file picker and desktop drag-and-drop. */
+.family-attachments{display:grid;gap:10px;min-width:0}
+.family-dropzone{border:2px dashed #b5c7dc;border-radius:14px;background:#f8fbff;text-align:center;transition:background .15s,border-color .15s}
+.family-dropzone.is-dragging{border-color:#426b9b;background:#e5f1ff}
+.family-dropzone:focus-within{outline:2px solid #426b9b;outline-offset:3px}
+.family-dropzone.is-disabled{opacity:.65}
+.family-file-pick{position:relative;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:25px 14px;cursor:pointer;color:#426b9b}
+.family-file-pick small{font-size:12px;font-weight:400;color:#677383}
+.family-file-pick input[type=file]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.attachment-count{font-size:12px;color:#677383}
+.attachment-list{display:grid;gap:7px;list-style:none;margin:0;padding:0}
+.attachment-list li{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid #e8e3dd;border-radius:9px;background:white;min-width:0}
+.attachment-list li>.secondary{flex:none;padding:7px}
+.attachment-preview{width:52px;height:52px;object-fit:cover;border-radius:7px;flex:none}
+.existing-preview{display:grid;place-items:center;background:#eef4f9;color:#426b9b}
+.attachment-name{flex:1;min-width:0;font-size:13px;overflow-wrap:anywhere}
+.attachment-name small{display:block;color:#677383;font-size:11px}
+.family-media-stack{display:grid;gap:16px;width:100%;min-width:0}
+.family-media-stack>div{min-width:0}
