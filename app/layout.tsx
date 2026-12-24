@@ -1,8 +1,8 @@
 import type {Metadata, Viewport} from 'next';
 import './globals.css';
 
-const title='Hello, Our Days!';
-const description='우리의 행복한 일상, 지금 이 순간.';
+const title='Our Family, Always';
+const description='멀리 있어도, 마음은 언제나 함께.';
 function publicOrigin() {
   const configured=process.env.NEXT_PUBLIC_SITE_URL?.trim();
   const vercel=process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
