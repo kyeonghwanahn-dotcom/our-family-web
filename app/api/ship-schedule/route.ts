@@ -1,10 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 
 export const dynamic='force-dynamic';
-const bucket='family-ship-schedule';
-const file='schedule.json';
 const reply=(body:object,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
-const failed=()=>reply({error:'선박 일정을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'},503);
 type Entry={date:string;text:string};
 function parseItems(value:unknown):Entry[]|null{
  if(!Array.isArray(value)||value.length>100)return null;
@@ -19,43 +16,39 @@ function parseItems(value:unknown):Entry[]|null{
  }
  return list.sort((a,b)=>a.date.localeCompare(b.date));
 }
+
 async function handle(req:Request,write:boolean){
+ const fail=(error:string,status=503)=>reply({error},status);
  try{
-  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if(!url||!key)return reply({error:'서버의 Supabase 설정을 확인해 주세요.'},503);
+  const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if(!url||!key)return fail('가족 홈페이지의 Supabase 주소와 공개 키 설정을 확인해 주세요.');
   const token=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-  if(!token)return reply({},401);
-  const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(!token)return fail('다시 로그인해 주세요.',401);
+  const db=createClient(url,key,{global:{headers:{Authorization:'Bearer '+token}},auth:{persistSession:false,autoRefreshToken:false}});
   const {data:{user},error}=await db.auth.getUser(token);
-  if(error||!user)return reply({},401);
-  const member=await db.from('family_members').select('status,role').eq('id',user.id).maybeSingle();
-  if(member.error)return failed();
-  if(member.data?.status!=='approved'||(write&&member.data.role!=='admin'))return reply({},403);
-  let items:Entry[]=[];
+  if(error||!user)return fail('로그인 확인에 실패했습니다. 다시 로그인해 주세요.',401);
+  const auth=await db.rpc(write?'family_is_admin':'family_is_member');
+  if(auth.error)return fail('가족 회원 권한을 확인하지 못했습니다. ('+auth.error.code+')');
+  if(auth.data!==true)return fail(write?'관리자만 일정을 수정할 수 있습니다.':'승인된 가족 회원만 볼 수 있습니다.',403);
+  const settings=db.from('family_settings');
+  let parsed:Entry[]|null=null;
   if(write){
    const input=await req.json().catch(()=>null);
-   const parsed=parseItems(input?.items);
-   if(!parsed)return reply({error:'날짜와 일정 내용을 확인해 주세요. 최대 100건, 각 120자까지 입력할 수 있습니다.'},400);
-   items=parsed;
+   parsed=parseItems(input?.items);
+   if(!parsed)return fail('날짜와 일정 내용을 확인해 주세요. 최대 100건, 각 120자까지 입력할 수 있습니다.',400);
   }
-  const info=await db.storage.getBucket(bucket);
-  if(info.error){
-   if(!/not found|does not exist/i.test(info.error.message))return failed();
-   if(!write)return reply({items});
-   const created=await db.storage.createBucket(bucket,{public:false,allowedMimeTypes:['application/json'],fileSizeLimit:65536});
-   if(created.error)return failed();
-  }else if(!info.data||info.data.public)return failed();
-  const storage=db.storage.from(bucket);
-  if(write){
-   const result=await storage.upload(file,Buffer.from(JSON.stringify({items})),{contentType:'application/json',cacheControl:'0',upsert:true});
-   return result.error?failed():reply({items});
+  const result=parsed
+    ?await settings.update({ship_schedule:parsed}).eq('id',1).select('ship_schedule').maybeSingle()
+    :await settings.select('ship_schedule').eq('id',1).maybeSingle();
+  if(result.error){
+   const code=result.error.code;
+   if(code==='42703'||code==='PGRST204')return fail('가족 홈페이지 Supabase에서 선박 일정 v2 SQL을 실행해 주세요.');
+   return fail('일정 '+(write?'저장':'조회')+' 실패 ('+(code||'연결 오류')+')');
   }
-  const result=await storage.download(file);
-  if(result.error)return /not found|does not exist/i.test(result.error.message)?reply({items}):failed();
-  const saved=JSON.parse(await result.data.text());
-  const parsed=parseItems(saved.items);
-  return parsed?reply({items:parsed}):failed();
- }catch{return failed()}
+  if(!result.data)return fail('가족 설정 1번 행과 접근 권한을 확인해 주세요.');
+  const items=parseItems(result.data.ship_schedule??[]);
+  return items?reply({items}):fail('저장된 일정 형식을 확인해 주세요.');
+ }catch{return fail('일정 서버 연결에 실패했습니다. 잠시 후 다시 시도해 주세요.')}
 }
 export function GET(req:Request){return handle(req,false)}
 export function PUT(req:Request){return handle(req,true)}
