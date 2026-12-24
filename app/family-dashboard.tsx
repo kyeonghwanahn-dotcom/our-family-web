@@ -16,15 +16,17 @@ export function formatOffsetClock(t:number,offset:number){
  const d=new Date(t+(validOffset(offset)?offset:0)*60000);
  return d.getUTCFullYear()+'년 '+pad(d.getUTCMonth()+1)+'월 '+pad(d.getUTCDate())+'일 '+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())+':'+pad(d.getUTCSeconds());
 }
-const OFFSETS=Array.from({length:105},(_,i)=>-720+i*15);
+// Retain a previously saved fractional offset until the administrator chooses a new hour.
+const OFFSETS=Array.from({length:27},(_,i)=>-720+i*60);
+const validHourlyOffset=(n:unknown):n is number=>validOffset(n)&&n%60===0;
 export function FamilyClocks({offset,admin,onOffset}:{offset:number;admin:boolean;onOffset:(n:number)=>Promise<boolean>}){
  const [now,setNow]=useState<number|null>(null),[busy,setBusy]=useState(false);
  const zone=validOffset(offset)?offset:0;
  useEffect(()=>{const update=()=>setNow(Date.now());update();const timer=setInterval(update,250);document.addEventListener('visibilitychange',update);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',update)}},[]);
- async function change(value:string){const n=Number(value);if(!validOffset(n)||busy||n===zone)return;setBusy(true);try{await onOffset(n)}finally{setBusy(false)}}
+ async function change(value:string){const n=Number(value);if(!validHourlyOffset(n)||busy||n===zone)return;setBusy(true);try{await onOffset(n)}finally{setBusy(false)}}
  return <div className="family-clocks">
   <div className="family-clock-line"><Clock3 size={14}/><b>한국</b><time>{now===null?'—':formatOffsetClock(now,540)}</time><span className="clock-zone">GMT+09:00</span></div>
-  <div className="family-clock-line son-clock-line"><span aria-hidden="true">🚢</span><b>아들 현지</b><time>{now===null?'—':formatOffsetClock(now,zone)}</time>{admin?<label className="gmt-picker" title="아들 현지 GMT 변경"><select aria-label="아들 현지 GMT 시간대" value={zone} disabled={busy} onChange={e=>void change(e.target.value)}>{OFFSETS.map(o=><option key={o} value={o}>{formatGmt(o)}</option>)}</select></label>:<span className="clock-zone">{formatGmt(zone)}</span>}</div>
+  <div className="family-clock-line son-clock-line" style={{flexWrap:'wrap'}}><span aria-hidden="true">🚢</span><b>아들이 있는 곳</b><time>{now===null?'—':formatOffsetClock(now,zone)}</time>{admin?<label className="gmt-picker" title="아들이 있는 곳 GMT 변경"><select aria-label="아들이 있는 곳 GMT 시간대" value={zone} disabled={busy} onChange={e=>void change(e.target.value)}>{!validHourlyOffset(zone)&&<option value={zone} disabled>{formatGmt(zone)} (기존)</option>}{OFFSETS.map(o=><option key={o} value={o}>{formatGmt(o)}</option>)}</select></label>:<span className="clock-zone">{formatGmt(zone)}</span>}</div>
  </div>;
 }
 
