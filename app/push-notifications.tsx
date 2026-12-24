@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Bell,BellOff} from 'lucide-react';
+import {Bell,BellOff,Smartphone} from 'lucide-react';
 import {supabase} from '../lib/supabase';
 const ID='site-push-owner-v1';
 const promptKey=(id:string)=>'family-push-intro-v2:'+id;
@@ -69,15 +69,15 @@ export function PushNotifications({userId,wide=false}:{userId:string;wide?:boole
    if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes(data.publicKey).buffer as ArrayBuffer});
    const j=sub.toJSON();await call({action:'subscribe',subscription:{endpoint:sub.endpoint,p256dh:j.keys?.p256dh,auth:j.keys?.auth}});
    try{localStorage.setItem(ID,userId)}catch{}
-   setOn(true);setNote('이제 새 게시글과 댓글이 달리면 휴대폰 알림이 도착합니다.');
+   setOn(true);setNote('이제 새 게시글 및 내 글·댓글의 새 반응에 휴대폰 알림이 도착합니다.');
   }catch(e){setNote(e instanceof Error?e.message:'알림을 설정하지 못했습니다.')}
   finally{setBusy(false)}
  }
  return <div style={{position:'relative',flexShrink:0}}>
-  <button type="button" aria-label="휴대폰 알림 설정" title="휴대폰 알림 설정" onClick={()=>open?dismiss():setOpen(true)} style={{display:'inline-flex',alignItems:'center',justifyContent:wide?'flex-start':'center',width:wide?'100%':36,height:36,padding:5,gap:8,border:'1px solid #dedde5',borderRadius:9,background:on?'#e5f3e9':'transparent',color:'inherit'}}>{on?<Bell size={19}/>:<BellOff size={19}/>} {wide&&<span>휴대폰 알림 {on?'ON':'OFF'}</span>}</button>
+  <button type="button" aria-label="휴대폰 알림 설정" title="휴대폰 알림 설정" onClick={()=>open?dismiss():setOpen(true)} style={{display:'inline-flex',alignItems:'center',justifyContent:wide?'flex-start':'center',width:wide?'100%':36,height:36,padding:5,gap:8,border:'1px solid #dedde5',borderRadius:9,background:on?'#e5f3e9':'transparent',color:'inherit'}}>{wide?(on?<Bell size={19}/>:<BellOff size={19}/>):<Smartphone size={19}/>} {wide&&<span>휴대폰 알림 {on?'ON':'OFF'}</span>}</button>
   {open&&<div style={{position:'fixed',top:86,right:10,width:'min(310px, calc(100vw - 20px))',padding:15,borderRadius:12,background:'#fff',color:'#29313c',border:'1px solid #ddd',boxShadow:'0 8px 24px #0002',zIndex:10000,textAlign:'left'}}>
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><strong>{on?'휴대폰 알림':'가족 소식을 받아보세요'}</strong><button type="button" onClick={dismiss} aria-label="닫기">×</button></div>
-   <p style={{fontSize:13,margin:'10px 0'}}>새 글과 댓글이 달리면 앱을 닫아도 알려드립니다. 본인 활동이나 게시글 내용은 알림에 표시하지 않습니다.</p>
+   <p style={{fontSize:13,margin:'10px 0'}}>새 글과 내 글의 댓글·좋아요, 내 댓글의 답글을 앱을 닫아도 알려드립니다. 본인 활동이나 개인적인 게시글 내용은 알림에 표시하지 않습니다.</p>
    <button type="button" disabled={busy} onClick={()=>void toggle()} style={{padding:'10px 14px',background:'#344d77',color:'#fff',borderRadius:8,border:0,width:'100%',fontWeight:600}}>{busy?'설정 중…':on?'알림 끄기':'알림 받기'}</button>
    {!on&&<button type="button" disabled={busy} onClick={dismiss} style={{display:'block',margin:'10px auto 0',color:'#657183',fontSize:13}}>나중에 설정하기</button>}
    {note&&<p role="status" style={{fontSize:12,marginTop:10,lineHeight:1.5}}>{note}</p>}

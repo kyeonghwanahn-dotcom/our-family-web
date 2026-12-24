@@ -22,11 +22,15 @@ export async function POST(req:Request){
   const client=db(),header=req.headers.get('authorization');
   if(body.action==='event'){
    if(!authorize(header))return json({error:'Unauthorized'},401);
-   if(!['post','comment'].includes(body.kind)||typeof body.actor!=='string'||typeof body.id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.actor)||!/^[0-9a-f-]{36}$/i.test(body.id))return json({error:'Invalid event'},400);
-   const {data,error}=await client.rpc('site_push_targets',{p_actor:body.actor});
+   if(!['post','comment','personal'].includes(body.kind)||typeof body.actor!=='string'||typeof body.id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.actor)||!/^[0-9a-f-]{36}$/i.test(body.id))return json({error:'Invalid event'},400);
+   // Legacy comments already generate recipient-specific notifications in the database.
+   if(body.kind==='comment')return json({sent:0,ignored:'personal-comment-notification'});
+   const {data,error}=body.kind==='personal'
+    ?await client.rpc('family_personal_push_targets',{p_actor:body.actor,p_notification:body.id})
+    :await client.rpc('site_push_targets',{p_actor:body.actor});
    if(error)throw error;
    const targets=(data||[]) as Target[];
-   const message=JSON.stringify({title:SITE,body:body.kind==='post'?'새 게시글이 등록되었습니다.':'새 댓글이 등록되었습니다.',tag:body.kind+'-'+body.id});
+   const message=JSON.stringify({post:body.kind==='post'?body.id:null,title:SITE,body:body.kind==='post'?'새 게시글이 등록되었습니다.':'내 글 또는 댓글에 새로운 반응이 있습니다. 홈페이지 나의 알림에서 확인하세요.',tag:body.kind+'-'+body.id});
    let sent=0,failed=0;
    // Limit concurrent push requests and remove stale browser subscriptions.
    for(let i=0;i<targets.length;i+=30){
