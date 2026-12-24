@@ -130,3 +130,34 @@
  .dash-section-head h2{font-size:14px}
  .dash-head-actions{gap:6px}
 }
+
+
+/* Christmas theme — seasonal background only, preserving the family photograph and all controls. */
+html body {
+  background-color: #f5eee6;
+  background-image:
+    radial-gradient(circle at 22px 20px, #fff 0 2px, transparent 3px),
+    radial-gradient(circle at 63px 77px, #fff9 0 1.5px, transparent 2.5px),
+    radial-gradient(ellipse at 0 0, #c9dcd1 0, transparent 48%),
+    radial-gradient(ellipse at 100% 0, #efd0d1 0, transparent 48%),
+    linear-gradient(155deg, #e5eee6, #fff8ec 48%, #f5e2e0);
+  background-size: 89px 97px, 127px 131px, 100% 100%, 100% 100%, 100% 100%;
+  background-attachment: fixed;
+}
+.site .topbar { border-bottom: 3px solid transparent; border-image: linear-gradient(90deg,#235849,#c39b53,#b7474e,#c39b53,#235849) 1; }
+.site .hero, .guest .guest-hero { isolation: isolate; overflow: hidden; }
+.site .hero > div, .guest .guest-hero > div { position: relative; z-index: 1; }
+.site .hero::before, .guest .guest-hero::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(circle at 14px 18px, #fff9 0 2px, transparent 3px), radial-gradient(circle at 38px 49px, #fffd 0 1px, transparent 2px), radial-gradient(circle at 65px 13px, #fff7 0 2.5px, transparent 4px);
+  background-size: 113px 139px, 71px 103px, 173px 191px;
+  animation: family-christmas-snow 22s linear infinite;
+}
+.site .hero::after, .guest .guest-hero::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 30px; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(circle at 16px 9px, #ffe8ac 0 3px, #f5c77566 4px, transparent 10px), radial-gradient(circle at 50px 18px, #f9a2a2 0 2.5px, #ff949466 4px, transparent 9px), radial-gradient(circle at 80px 10px, #c3f2d6 0 3px, #80c6a666 4px, transparent 9px);
+  background-size: 108px 30px; background-repeat: repeat-x;
+}
+@keyframes family-christmas-snow { to { background-position: 113px 139px, 71px 103px, 173px 191px; } }
+@media(max-width:650px) { html body { background-attachment: scroll; } }
+@media(prefers-reduced-motion:reduce) { .site .hero::before, .guest .guest-hero::before { animation: none; } }
