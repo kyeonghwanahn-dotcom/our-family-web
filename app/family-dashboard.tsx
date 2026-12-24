@@ -1,4 +1,5 @@
 'use client';
+import ShipLocation from './ship-location';
 import {useEffect,useRef,useState} from 'react';
 import {Bell,CheckCheck,Clock3,MessageCircle,Heart,ChevronDown,X} from 'lucide-react';
 import {supabase} from '../lib/supabase';
@@ -26,7 +27,7 @@ export function FamilyClocks({offset,admin,onOffset}:{offset:number;admin:boolea
  async function change(value:string){const n=Number(value);if(!validHourlyOffset(n)||busy||n===zone)return;setBusy(true);try{await onOffset(n)}finally{setBusy(false)}}
  return <div className="family-clocks">
   <div className="family-clock-line"><Clock3 size={14}/><b>한국</b><time>{now===null?'—':formatOffsetClock(now,540)}</time><span className="clock-zone">GMT+09:00</span></div>
-  <div className="family-clock-line son-clock-line" style={{flexWrap:'wrap'}}><span aria-hidden="true">🚢</span><b>아들이 있는 곳</b><time>{now===null?'—':formatOffsetClock(now,zone)}</time>{admin?<label className="gmt-picker" title="아들이 있는 곳 GMT 변경"><select aria-label="아들이 있는 곳 GMT 시간대" value={zone} disabled={busy} onChange={e=>void change(e.target.value)}>{!validHourlyOffset(zone)&&<option value={zone} disabled>{formatGmt(zone)} (기존)</option>}{OFFSETS.map(o=><option key={o} value={o}>{formatGmt(o)}</option>)}</select></label>:<span className="clock-zone">{formatGmt(zone)}</span>}</div>
+  <div className="family-clock-line son-clock-line" style={{flexWrap:'wrap'}}><span aria-hidden="true">🚢</span><b>아들이 있는 곳</b><time>{now===null?'—':formatOffsetClock(now,zone)}</time>{admin?<label className="gmt-picker" title="아들이 있는 곳 GMT 변경"><select aria-label="아들이 있는 곳 GMT 시간대" value={zone} disabled={busy} onChange={e=>void change(e.target.value)}>{!validHourlyOffset(zone)&&<option value={zone} disabled>{formatGmt(zone)} (기존)</option>}{OFFSETS.map(o=><option key={o} value={o}>{formatGmt(o)}</option>)}</select></label>:<span className="clock-zone">{formatGmt(zone)}</span>}<ShipLocation admin={admin}/></div>
  </div>;
 }
 
