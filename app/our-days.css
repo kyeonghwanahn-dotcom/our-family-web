@@ -161,3 +161,10 @@ html body {
 @keyframes family-christmas-snow { to { background-position: 113px 139px, 71px 103px, 173px 191px; } }
 @media(max-width:650px) { html body { background-attachment: scroll; } }
 @media(prefers-reduced-motion:reduce) { .site .hero::before, .guest .guest-hero::before { animation: none; } }
+
+/* The homepage news stays first; only the two calendar panels move to the end
+   of the main column. The dedicated calendar board is not affected. */
+.dashboard-home.site-body>.main{display:flex;flex-direction:column;min-width:0}
+.dashboard-home.site-body>.main>section.panel:has(>div.section-head>button[aria-label="이전 달"]),
+.dashboard-home.site-body>.main>section.panel:has(button[aria-label="이전 달"]){order:90;width:100%;min-width:0}
+.dashboard-home.site-body>.main>section.panel:has(button[aria-label="일정 새로고침"]){order:91;width:100%;min-width:0}
